@@ -263,7 +263,7 @@ function load(){
   return Promise.all([
     api("/rest/v1/panel_devices?select=*"),
     api("/rest/v1/domains?select=*&order=id"),
-    api("/rest/v1/customers?select=username,is_client,all_failed_at"),
+    api("/rest/v1/customers?select=username,is_client,all_failed_at,domain_id"),
     api("/rest/v1/panel_presence?select=*").catch(function(){return []}),
     st.page==="mac"?api("/rest/v1/rpc/list_pending",{method:"POST",body:{}}).catch(function(){return null}):Promise.resolve(null),
     st.page==="dash"?api("/rest/v1/rpc/app_latest",{method:"POST",body:{}}).catch(function(){return null}):Promise.resolve(null),
@@ -277,6 +277,7 @@ function load(){
     if(r[4])st.pend=r[4];
     st.devices=r[0]||[];st.domains=r[1]||[];
     st.cm={};st.red={};
+    st.cust=r[2]||[];
     (r[2]||[]).forEach(function(c){st.cm[c.username]=!!c.is_client;if(c.all_failed_at)st.red[c.username]=c.all_failed_at});
     var d=new Date();$("stamp").textContent="Updated "+d.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
     render();
@@ -293,6 +294,11 @@ function dur(a,b){
 }
 function isClient(d){return !!st.cm[d.username]}
 function clients(){return st.devices.filter(isClient)}
+// عملاء (Clients) مو موجودين على أي جهاز هلأ (مثلاً بدّلوا الحساب على نفس الجهاز): بنعرضهم للقراءة بس
+function noDevice(){
+  var on={};st.devices.forEach(function(d){on[d.username]=1});
+  return (st.cust||[]).filter(function(c){return c.is_client&&!on[c.username]});
+}
 function latest(){return clients().reduce(function(m,d){return Math.max(m,d.app_code||0)},0)}
 function ago(s){
   if(!s)return "-";
@@ -384,7 +390,7 @@ function rDev(){
   var cb=h("input",{type:"checkbox",onchange:function(e){st.onlyOn=e.target.checked;rows()}});cb.checked=st.onlyOn;
   var nNew=st.devices.length-clients().length;
   function tabBtn(id,label){return h("button",{class:"btn"+(st.tab===id?"":" ghost"),text:label,onclick:function(){st.tab=id;render(true)}})}
-  p.appendChild(h("div",{class:"tools"},[tabBtn("clients","Clients ("+clients().length+")"),tabBtn("new","New ("+nNew+")")]));
+  p.appendChild(h("div",{class:"tools"},[tabBtn("clients","Clients ("+(clients().length+noDevice().length)+")"),tabBtn("new","New ("+nNew+")")]));
   p.appendChild(h("div",{class:"tools"},[q,h("label",{class:"chk",style:"margin:0"},[cb,"Online only"])]));
   var tb=h("tbody");
   p.appendChild(h("div",{class:"tw"},[h("table",null,[
@@ -398,7 +404,8 @@ function rDev(){
       if(isClient(d)!==(st.tab==="clients"))return false;
       return !s||(d.username||"").toLowerCase().indexOf(s)>=0||(d.mac||"").toLowerCase().indexOf(s)>=0;
     });
-    empty.classList.toggle("hidden",list.length>0);
+    var ghosts=(st.tab==="clients"&&!st.onlyOn)?noDevice().filter(function(c){return !s||c.username.toLowerCase().indexOf(s)>=0}):[];
+    empty.classList.toggle("hidden",list.length+ghosts.length>0);
     list.forEach(function(d){
       var sel=h("select",{onchange:function(e){setDomain(d,e.target.value,sel)}});
       var defD=st.domains.filter(function(x){return x.is_default})[0];
@@ -425,6 +432,18 @@ function rDev(){
           st.tab==="new"?document.createTextNode(" "):null,
           h("button",{class:"btn ghost",text:"Delete",onclick:function(){delClient(d)}})
         ])
+      ]));
+    });
+    ghosts.forEach(function(c){
+      var dd=st.domains.filter(function(x){return x.id===c.domain_id})[0];
+      var defD=st.domains.filter(function(x){return x.is_default})[0];
+      var dtxt=c.domain_id==null?("Follows default"+(defD?" (#"+defD.id+")":"")):("#"+c.domain_id+(dd&&dd.grp&&dd.grp!==1?" [group "+dd.grp+"]":""));
+      tb.appendChild(h("tr",null,[
+        h("td",null,[c.username,st.red[c.username]?h("span",{class:"rtag",title:"Every host failed for this customer. Last report: "+kwTime(st.red[c.username]),text:"All hosts failed"}):null]),
+        h("td",{class:"mono",text:"-"}),h("td",{text:"-"}),h("td",{text:"-"}),
+        h("td",null,[h("span",{class:"tag",style:"margin-left:0",title:"This client is saved but not signed in on any device right now (he switched to another account on his device). He appears here again as soon as a device uses this account.",text:"No device now"})]),
+        h("td",{text:dtxt}),
+        h("td",null,[h("button",{class:"btn ghost",text:"Delete",onclick:function(){delClient(c)}})])
       ]));
     });
   }
