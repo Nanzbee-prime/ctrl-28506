@@ -430,7 +430,7 @@ function rDev(){
           // "Make client" بتبويب New بس (ما في زر Move to New بتبويب Clients)
           st.tab==="new"?h("button",{class:"btn",text:"Make client",onclick:function(){setClient(d,true)}}):null,
           st.tab==="new"?document.createTextNode(" "):null,
-          h("button",{class:"btn ghost",text:"Delete",onclick:function(){delClient(d)}})
+          h("button",{class:"btn ghost",text:"Delete",onclick:function(){delDevice(d)}})
         ])
       ]));
     });
@@ -557,6 +557,13 @@ function kickDevice(d){
    .then(function(){toast("Kick sent to "+(d.username||d.mac)+". Signs out within ~30 seconds.")})
    .catch(function(e){toast(e.message,true)});
 }
+// حذف جهاز واحد (سطره وسجل جلساته) بدون ما نلمس باقي أجهزة نفس العميل
+function delDevice(d){
+  if(!confirm("Delete THIS device only?\n\n"+(d.username||"-")+"  ·  "+(d.mac||"")+"\n\nHis other devices stay. If the app is opened again on this device it will reappear."+(st.tab==="new"?"":"\nThe client himself stays in the list (shows as \"No device now\" if this was his last device).")))return;
+  api("/rest/v1/rpc/delete_device",{method:"POST",body:{p_device_code:d.mac}})
+   .then(function(){toast("Device deleted");return load()}).catch(function(e){toast(e.message,true)});
+}
+// حذف العميل كله (اسمه وكل أجهزته): من سطر "No device now"
 function delClient(d){
   if(!confirm("Delete "+d.username+" and all of their devices from the panel?\n\nIf the app is opened again it will reappear under New."))return;
   api("/rest/v1/rpc/delete_client",{method:"POST",body:{p_username:d.username}})
